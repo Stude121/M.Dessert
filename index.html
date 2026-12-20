@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>M.Dessert | بنحلي الحلوو في كل لحظة</title>
+<link id="favicon" rel="icon" type="image/jpeg" href="images/logo.jpg">
+<link id="appleIcon" rel="apple-touch-icon" href="images/logo.jpg">
 <script src="https://cdn.tailwindcss.com"></script>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
 <style>
@@ -63,11 +65,11 @@
     pointer-events: none;
   }
   .sp-logo-wrap {
-    width: 150px;
-    height: 150px;
+    width: 156px;
+    height: 156px;
     border-radius: 50%;
     background: #ffffff;
-    padding: 8px;
+    padding: 6px;
     border: 3px solid rgba(230, 190, 138, 0.9);
     box-shadow: 0 0 0 10px rgba(255, 255, 255, 0.14), 0 16px 38px rgba(0, 0, 0, 0.28);
     display: flex;
@@ -341,9 +343,23 @@
   (async () => {
     try {
       const appId = typeof __app_id !== 'undefined' ? __app_id : 'm-dessert-app';
-      const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
-      if (!firebaseConfig) return;
+      let savedCfg = null;
+      try {
+        const rawCfg = localStorage.getItem('md_firebase_cfg_v1');
+        if (rawCfg) savedCfg = JSON.parse(rawCfg);
+      } catch (e) {}
 
+      const firebaseConfig =
+        typeof __firebase_config !== 'undefined'
+          ? JSON.parse(__firebase_config)
+          : (window.__firebaseConfig || savedCfg || null);
+
+      if (!firebaseConfig) {
+        window.__fbStatus = 'local';
+        return;
+      }
+
+      window.__fbStatus = 'connecting';
       const app = initializeApp(firebaseConfig);
       const auth = getAuth(app);
       const db = getFirestore(app);
@@ -359,7 +375,6 @@
 
       const storeRef = doc(db, 'artifacts', appId, 'public', 'data', 'shop', 'state');
 
-      // دالة حفظ البيانات على السحابة لتظهر لجميع المستخدمين
       window.__fbSync = async (newItems, newLogo) => {
         try {
           if (!auth.currentUser) return false;
@@ -375,7 +390,6 @@
         }
       };
 
-      // الاستماع الفوري لأي تحديثات من لوحة التحكم
       onSnapshot(storeRef, (snap) => {
         if (snap.exists()) {
           const data = snap.data();
@@ -394,11 +408,17 @@
           }
         }
         window.__fbReady = true;
+        window.__fbStatus = 'connected';
+        if (typeof window.__onCloudStatusChange === 'function') window.__onCloudStatusChange();
       }, (err) => {
         console.error('Cloud listen error:', err);
+        window.__fbStatus = 'error';
+        if (typeof window.__onCloudStatusChange === 'function') window.__onCloudStatusChange();
       });
     } catch (e) {
       console.error('Cloud init error:', e);
+      window.__fbStatus = 'error';
+      if (typeof window.__onCloudStatusChange === 'function') window.__onCloudStatusChange();
     }
   })();
 </script>
@@ -408,100 +428,127 @@ const WA_NUMBER = '201221517320';
 const CALL_NUMBER = '01221517320';
 const ADMIN_CODE = '1236';
 
+// شعار M.Dessert الافتراضي (SVG مدمج مستوحى من صورة اللوجو المرفقة ليظهر لجميع الزوار فوراً)
+const DEFAULT_SITE_LOGO = "data:image/svg+xml;utf8," + encodeURIComponent(`
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fff8fa"/>
+      <stop offset="100%" stop-color="#fce7ef"/>
+    </linearGradient>
+    <linearGradient id="cup" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f3a6c0"/>
+      <stop offset="100%" stop-color="#c9577d"/>
+    </linearGradient>
+    <linearGradient id="cream" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ff8fb3"/>
+      <stop offset="100%" stop-color="#d44574"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="400" rx="200" fill="url(#bg)"/>
+  <circle cx="200" cy="182" r="128" fill="none" stroke="#cfa072" stroke-width="4" stroke-dasharray="620 45"/>
+  <circle cx="72" cy="182" r="4.5" fill="#cfa072"/>
+  <circle cx="328" cy="182" r="4.5" fill="#cfa072"/>
+  <path d="M148 214 L252 214 L236 276 Q200 288 164 276 Z" fill="url(#cup)" stroke="#cfa072" stroke-width="3"/>
+  <path d="M144 214 Q160 198 174 214 Q188 232 202 212 Q216 196 230 214 Q244 228 256 214 L252 224 Q200 236 148 224 Z" fill="#fff5f8"/>
+  <path d="M150 206 C135 182 175 170 205 162 C238 154 256 176 235 190 C215 202 175 194 150 206 Z" fill="url(#cream)"/>
+  <path d="M164 172 C154 146 194 134 222 128 C242 124 246 144 226 154 C205 164 178 160 164 172 Z" fill="#ffe6ee"/>
+  <path d="M180 136 C175 114 202 106 218 112 C230 117 224 134 206 138 Z" fill="url(#cream)"/>
+  <ellipse cx="204" cy="96" rx="18" ry="24" fill="#d9385a"/>
+  <path d="M204 72 C194 60 182 64 188 74 C196 72 200 72 204 72 Z" fill="#4d8b46"/>
+  <path d="M204 72 C214 60 226 64 220 74 C212 72 208 72 204 72 Z" fill="#4d8b46"/>
+  <text x="200" y="324" text-anchor="middle" font-family="Georgia, serif" font-size="42" font-weight="bold" fill="#5e1328">M.Dessert</text>
+  <line x1="112" y1="344" x2="184" y2="344" stroke="#cfa072" stroke-width="2"/>
+  <path d="M200 352 C194 345 188 341 193 336 C197 333 200 337 200 339 C200 337 203 333 207 336 C212 341 206 345 200 352 Z" fill="#d63f70"/>
+  <line x1="216" y1="344" x2="288" y2="344" stroke="#cfa072" stroke-width="2"/>
+  <text x="200" y="370" text-anchor="middle" font-family="Cairo, sans-serif" font-size="14" font-weight="700" letter-spacing="5" fill="#7c5b67">SWEET SHOP</text>
+</svg>
+`);
+
+const PRESET_LOGO = 'images/logo.jpg';
+// عند رفع الصور على GitHub بجانب ملف index.html بنفس الأسماء بالأسفل ستظهر فوراً لكل المستخدمين
+const PRESET_IMAGES = {
+  c1: 'images/cheesecake-lotus.jpg',
+  c2: 'images/cheesecake-strawberry.jpg',
+  c3: 'images/cheesecake-blueberry.jpg',
+  q1: 'images/qashtota-mix.jpg',
+  q2: 'images/qashtota-nutella.jpg',
+  q3: 'images/el-konbola.jpg',
+  w1: 'images/waffle-4seasons.jpg',
+  w2: 'images/waffle-kitkat.jpg',
+  w3: 'images/waffle-pistachio.jpg',
+  w4: 'images/waffle-cadbury-oreo.jpg',
+  w5: 'images/waffle-caramel-lotus.jpg',
+  r1: 'images/rocket-kofta.jpg',
+  r2: 'images/rocket-burger.jpg',
+  r3: 'images/rocket-crispy.jpg',
+  r4: 'images/rocket-double.jpg',
+  t1: 'images/toast-cheese.jpg',
+  t2: 'images/toast-chicken.jpg',
+  t3: 'images/toast-meat.jpg',
+  t4: 'images/toast-sausage.jpg',
+  a1: 'images/arabic-meal.jpg'
+};
+
 const CATEGORIES = [
   { id: 'all', name: 'الكل', emo: '✨' },
   { id: 'cheesecake', name: 'تشيز كيك', emo: '🍰' },
-  { id: 'qashtota', name: 'قشطوطة', emo: '🍮' },
+  { id: 'qashtota', name: 'قشطوطة والقنبلة', emo: '🥛' },
   { id: 'waffle', name: 'وافل', emo: '🧇' },
-  { id: 'sawarih', name: 'الصواريخ', emo: '🌯' },
-  { id: 'toast', name: 'التوست', emo: '🥪' },
-  { id: 'arabic', name: 'الوجبات العربي', emo: '🍽️' }
+  { id: 'rocket', name: 'صواريخ', emo: '🌯' },
+  { id: 'toast', name: 'توست', emo: '🥪' },
+  { id: 'arabic', name: 'وجبات عربي', emo: '🍽️' }
 ];
 
 const DEFAULT_ITEMS = [
-  // تشيز كيك
-  { id: 'c1', cat: 'cheesecake', name: 'تشيز كيك شوكولاتة بني / بيضاء', price: 60, off: 0, emo: '🍰', img: '' },
-  { id: 'c2', cat: 'cheesecake', name: 'تشيز كيك كراميل', price: 60, off: 0, emo: '🍮', img: '' },
-  { id: 'c3', cat: 'cheesecake', name: 'تشيز كيك لوتس', price: 60, off: 0, emo: '🍪', img: '' },
-  { id: 'c4', cat: 'cheesecake', name: 'تشيز كيك بستاشيو', price: 80, off: 0, emo: '💚', img: '' },
-  { id: 'c5', cat: 'cheesecake', name: 'تشيز كيك فراولة', price: 65, off: 0, emo: '🍓', img: '' },
-  { id: 'c6', cat: 'cheesecake', name: 'تشيز كيك بلو بيري', price: 70, off: 0, emo: '🫐', img: '' },
-  { id: 'c7', cat: 'cheesecake', name: 'تشيز كيك كيندر', price: 70, off: 0, emo: '🍫', img: '' },
-
-  // قشطوطة
-  { id: 'q1', cat: 'qashtota', name: 'قشطوطة شوكولاتة بني / بيضاء', price: 60, off: 0, emo: '🍮', img: '' },
-  { id: 'q2', cat: 'qashtota', name: 'قشطوطة كراميل / لوتس', price: 60, off: 0, emo: '🍯', img: '' },
-  { id: 'q3', cat: 'qashtota', name: 'قشطوطة بستاشيو', price: 85, off: 0, emo: '💚', img: '' },
-  { id: 'q4', cat: 'qashtota', name: 'قشطوطة كيندر', price: 70, off: 0, emo: '🍫', img: '' },
-  { id: 'q5', cat: 'qashtota', name: 'قشطوطة فراولة', price: 70, off: 0, emo: '🍓', img: '' },
-
-  // وافل
-  { id: 'w1', cat: 'waffle', name: 'نص وافل', price: 25, off: 0, emo: '🧇', img: '' },
-  { id: 'w2', cat: 'waffle', name: 'وافل كبير شوكولاتة بني وبيضاء / ميكس', price: 40, off: 0, emo: '🧇', img: '' },
-  { id: 'w3', cat: 'waffle', name: 'وافل لوتس', price: 50, off: 0, emo: '🍪', img: '' },
-  { id: 'w4', cat: 'waffle', name: 'وافل كيندر', price: 60, off: 0, emo: '🍫', img: '' },
-  { id: 'w5', cat: 'waffle', name: 'وافل بستاشيو', price: 70, off: 0, emo: '🧇', img: '' },
-
-  // الصواريخ
-  { id: 's1', cat: 'sawarih', name: 'صاروخ بطاطس صوصات', price: 30, off: 0, emo: '🌯', img: '' },
-  { id: 's2', cat: 'sawarih', name: 'صاروخ بطاطس ميكس جبن', price: 35, off: 0, emo: '🧀', img: '' },
-  { id: 's3', cat: 'sawarih', name: 'صاروخ بطاطس موتزريلا', price: 35, off: 0, emo: '🌯', img: '' },
-  { id: 's4', cat: 'sawarih', name: 'صاروخ بطاطس تومية', price: 35, off: 0, emo: '🧄', img: '' },
-  { id: 's5', cat: 'sawarih', name: 'صاروخ بطاطس استربس / زنجر / شاورما فراخ / بانيه', price: 60, off: 0, emo: '🌯', img: '' },
-  { id: 's6', cat: 'sawarih', name: 'صاروخ بطاطس كفتة / برجر / كبدة', price: 60, off: 0, emo: '🌯', img: '' },
-  { id: 's7', cat: 'sawarih', name: 'صاروخ استربس', price: 100, off: 0, emo: '🔥', img: '' },
-  { id: 's8', cat: 'sawarih', name: 'صاروخ زنجر', price: 100, off: 0, emo: '🌶️', img: '' },
-  { id: 's9', cat: 'sawarih', name: 'صاروخ بانيه', price: 100, off: 0, emo: '🌯', img: '' },
-  { id: 's10', cat: 'sawarih', name: 'صاروخ شاورما', price: 100, off: 0, emo: '🌯', img: '' },
-  { id: 's11', cat: 'sawarih', name: 'صاروخ كفتة', price: 100, off: 0, emo: '🥩', img: '' },
-  { id: 's12', cat: 'sawarih', name: 'صاروخ كبدة', price: 100, off: 0, emo: '🌯', img: '' },
-  { id: 's13', cat: 'sawarih', name: 'صاروخ برجر', price: 100, off: 0, emo: '🍔', img: '' },
-
-  // التوست
-  { id: 't1', cat: 'toast', name: 'توست ميكس جبن صغير', price: 25, off: 0, emo: '🥪', img: '' },
-  { id: 't2', cat: 'toast', name: 'توست ميكس جبن كبير', price: 40, off: 0, emo: '🥪', img: '' },
-  { id: 't3', cat: 'toast', name: 'توست ميكس جبن بسطرمة صغير', price: 35, off: 0, emo: '🧀', img: '' },
-  { id: 't4', cat: 'toast', name: 'توست ميكس جبن بسطرمة كبير', price: 60, off: 0, emo: '🥪', img: '' },
-  { id: 't5', cat: 'toast', name: 'توست ميكس شاورما فراخ', price: 80, off: 0, emo: '🥪', img: '' },
-  { id: 't6', cat: 'toast', name: 'توست ميكس لحوم', price: 80, off: 0, emo: '🥪', img: '' },
-
-  // الوجبات العربي
-  { id: 'a1', cat: 'arabic', name: 'وجبة عربي بطاطس صوصات', price: 50, off: 0, emo: '🍟', img: '' },
-  { id: 'a2', cat: 'arabic', name: 'وجبة عربي استربس / زنجر / شاورما / بانيه', price: 85, off: 0, emo: '🍽️', img: '' },
-  { id: 'a3', cat: 'arabic', name: 'وجبة عربي كفتة / برجر / كبدة', price: 80, off: 0, emo: '🍽️', img: '' }
+  // الحلويات
+  { id: 'c2', cat: 'cheesecake', name: 'تشيز كيك فراولة', desc: 'طبقة بسكوت مقرمشة مع تشيز كريمي وصوص فراولة غني.', price: 80, off: 10, emo: '🍓', img: '' },
+  { id: 'c3', cat: 'cheesecake', name: 'تشيز كيك بلوبيري', desc: 'تشيز كيك كريمي مغطى بصوص التوت الأزرق والكريمة الطازجة.', price: 90, off: 0, emo: '🫐', img: '' },
+  { id: 'c1', cat: 'cheesecake', name: 'تشيز كيك لوتس', desc: 'نكهة اللوتس الأصلية مع طبقة كريمة ناعمة وبسكوت مطحون.', price: 85, off: 0, emo: '🍰', img: '' },
+  { id: 'q1', cat: 'qashtota', name: 'بوكس قشطوطة ميكس', desc: 'قشطوطة غرقانة حليب مع كراميل، لوتس، وبسكوت مقرمش.', price: 95, off: 0, emo: '🥛', img: '' },
+  { id: 'q3', cat: 'qashtota', name: 'القنبلة (جديد 🔥)', desc: 'مكعبات وافل وكريمة لباني وهوهوز وقطع بسكوت لوتس وغرقانة صوصات.', price: 110, off: 0, emo: '💣', img: '' },
+  { id: 'q2', cat: 'qashtota', name: 'قشطوطة نوتيلا', desc: 'قشطوطة طرية مغطاة بطبقة غنية من صوص النوتيلا.', price: 90, off: 0, emo: '🍫', img: '' },
+  { id: 'w1', cat: 'waffle', name: 'وافل فور سيزون (4 نكهات)', desc: 'بيستاشيو، أوريو شوكولاتة، وايت شوكليت كريسبي، ولوتس كرانشي.', price: 115, off: 0, emo: '🧇', img: '' },
+  { id: 'w2', cat: 'waffle', name: 'وافل فور سيزون كيت كات', desc: 'ميكس نوتيلا، لوتس، وايت أوريو وكريمة كندر مع قطعة كيت كات.', price: 120, off: 0, emo: '🍫', img: '' },
+  { id: 'w3', cat: 'waffle', name: 'وافل بيستاشيو وايت شوكليت', desc: 'وافل هش مغطى بصوص الفستق الأخضر والشوكولاتة البيضاء والمكسرات.', price: 110, off: 10, emo: '💚', img: '' },
+  { id: 'w4', cat: 'waffle', name: 'وافل كادبوري وأوريو', desc: 'غرقان شوكولاتة كادبوري مع أوريو مجروش وقطعة شوكولاتة.', price: 105, off: 0, emo: '🍪', img: '' },
+  { id: 'w5', cat: 'waffle', name: 'وافل سينابون كراميل', desc: 'قطع وافل مغطاة بصوص أبيض كريمي وكراميل وبسكوت مفتت.', price: 110, off: 0, emo: '🍮', img: '' },
+  // الحادق
+  { id: 'r1', cat: 'rocket', name: 'صاروخ بطاطس كفتة', desc: 'عيش تورتيلا محمص محشو كفتة مشوية وبطاطس وصوص جبنة وكاتشب.', price: 95, off: 0, emo: '🌯', img: '' },
+  { id: 'r2', cat: 'rocket', name: 'صاروخ بطاطس برجر', desc: 'برجر مشوي مع بطاطس مقرمشة وصوص شيدر غني وكاتشب.', price: 95, off: 0, emo: '🍔', img: '' },
+  { id: 'r3', cat: 'rocket', name: 'صاروخ مكس لحوم بالبطاطس', desc: 'ساندوتش مشوي غني بالتتبيلة يقدم مع بطاطس كرينكل متبلة.', price: 110, off: 0, emo: '🍟', img: '' },
+  { id: 'r4', cat: 'rocket', name: 'دبل صواريخ M.Dessert', desc: 'وجبة صاروخين محمصين على الجريل محشوين على كيفك.', price: 175, off: 10, emo: '🔥', img: '' },
+  { id: 't1', cat: 'toast', name: 'توست ميكس جبن محمص', desc: 'توست محمص مقرمش محشو جبنة سايحة تمط.', price: 70, off: 0, emo: '🧀', img: '' },
+  { id: 't2', cat: 'toast', name: 'توست دجاج وفلفل بالجبن', desc: 'قطع دجاج متبلة مع فلفل وزيتون وموتزاريلا سايحة.', price: 85, off: 0, emo: '🥪', img: '' },
+  { id: 't3', cat: 'toast', name: 'توست سجق وموتزاريلا', desc: 'توست محمص بالسجق المتبل وطبقة موتزاريلا كثيفة.', price: 85, off: 0, emo: '🌭', img: '' },
+  { id: 't4', cat: 'toast', name: 'توست سوبريم دجاج', desc: 'حشوة دجاج كريمية غنية بالجبنة السايحة في توست طازج.', price: 90, off: 0, emo: '🍗', img: '' },
+  { id: 'a1', cat: 'arabic', name: 'وجبة عربي شيش طاووق', desc: 'تقطعيات شيش طاووق متبلة تقدم مع بطاطس وصوصات مميزة.', price: 145, off: 0, emo: '🍽️', img: '' }
 ];
 
 const REVIEWS = [
-  { name: 'أماني طارق', rating: 5.0, text: 'القشطوطة بالبستاشيو تحفة بجد، طعمها خيالي ومستوى نضيف جداً!' },
-  { name: 'محمد أحمد', rating: 4.5, text: 'صاروخ الاستربس والبطاطس خطير والتوصيل في بورسعيد وصل سخن وسريع.' },
-  { name: 'سارة محمود', rating: 4.75, text: 'أحلى تشيز كيك لوتس جربته في بورسعيد، بنحلي الحلوو فعلاً ❤️' },
-  { name: 'كريم حسن', rating: 4.0, text: 'الوافل بالكيندر غرقان شوكولاتة والأسعار ممتازة بالنسبة للجودة.' },
-  { name: 'نورهان علي', rating: 5.0, text: 'تعامل راقي جداً وسرعة في الرد على الواتساب، مكان يستاهل التجربة.' },
-  { name: 'عمر خالد', rating: 4.5, text: 'التوست ميكس جبن وبسطرمة والوجبات العربي فوق الممتاز، مش آخر مرة!' },
-  { name: 'ياسمين إبراهيم', rating: 4.75, text: 'تغليف شيك جداً والحلويات طازة، مبسوطة إن فيه مكان زي ده في أمل اللانش.' },
-  { name: 'طارق سعيد', rating: 4.0, text: 'طلبت دليفري والدفع بإنستا باي كان سهل وسريع، كل حاجة مظبوطة.' }
+  { name: 'أماني طارق', rating: 5, text: 'التشيز كيك طازة جداً واللوتس مظبوط بالملي.' },
+  { name: 'محمد أحمد', rating: 4.75, text: 'القشطوطة خفيفة والتوصيل في بورسعيد سريع.' },
+  { name: 'سارة محمود', rating: 4.5, text: 'الوافل مقرمش من بره وطري من جوه.' },
+  { name: 'كريم حسن', rating: 4, text: 'الصواريخ طعمها حلو والكمية مناسبة لسعرها.' },
+  { name: 'نورهان عادل', rating: 5, text: 'أحلى مكان يحلي يومك في بورسعيد بصراحة.' },
+  { name: 'يوسف إبراهيم', rating: 4.5, text: 'وجبات العربي سخنة والتغليف نضيف ومرتب.' }
 ];
 
 function renderRatingBadge(rating) {
   const pct = Math.max(0, Math.min(100, (rating / 5) * 100));
-  const label = `${rating} / 5`;
+  const label = rating === 4.75 ? '5 إلا ربع' : `${rating} / 5`;
   return `
-    <span class="inline-flex items-center gap-1.5 bg-amber-500/10 border border-amber-500/30 rounded-full px-2.5 py-0.5 text-xs font-black text-amber-600 dark:text-amber-400 shrink-0" dir="ltr" aria-label="تقييم ${label}">
-      <span class="relative inline-block leading-none text-sm text-gray-300 dark:text-gray-600 select-none">
-        ★★★★★
-        <span class="absolute top-0 left-0 overflow-hidden whitespace-nowrap text-amber-400" style="width:${pct}%">★★★★★</span>
-      </span>
+    <span class="inline-flex items-center gap-1.5 text-xs font-black text-[var(--pr)] bg-[var(--bg)] border border-[var(--bd)] rounded-full px-2.5 py-0.5 shrink-0">
+      <span style="background:linear-gradient(90deg,#f59e0b ${pct}%,#e5e7eb ${pct}%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">★★★★★</span>
       <span>${label}</span>
     </span>
   `;
 }
 
-const $ = s => document.querySelector(s);
-
 const getLS = (k, d) => {
   try {
-    const v = localStorage.getItem(k);
-    return v !== null ? JSON.parse(v) : d;
+    const v = JSON.parse(localStorage.getItem(k));
+    return v !== null ? v : d;
   } catch {
     return d;
   }
@@ -517,21 +564,22 @@ const setLS = (k, v) => {
   }
 };
 
-let items = getLS('md_items_v3', DEFAULT_ITEMS);
+let items = getLS('md_items_v3', DEFAULT_ITEMS).map(p => (
+  !p.img && PRESET_IMAGES[p.id] ? { ...p, img: PRESET_IMAGES[p.id] } : p
+));
 let cart = getLS('md_cart_v3', []);
-let shopLogo = getLS('md_logo_v3', '');
+let shopLogo = getLS('md_logo_v3', '') || PRESET_LOGO;
 let curCat = 'all';
 let viewMode = 'home';
 let pendingNewImg = '';
 
-// تطبيق التحديثات القادمة من السحابة فوراً لجميع الزوار
 window.__applyCloudData = (cloudItems, cloudLogo) => {
   if (cloudItems !== null) {
     items = cloudItems;
     setLS('md_items_v3', items);
   }
   if (cloudLogo !== null) {
-    shopLogo = cloudLogo;
+    shopLogo = cloudLogo || DEFAULT_SITE_LOGO;
     setLS('md_logo_v3', shopLogo);
     renderLogos();
   }
@@ -544,13 +592,75 @@ window.__applyCloudData = (cloudItems, cloudLogo) => {
 };
 
 function syncCloud() {
-  if (typeof window.__fbSync === 'function') {
+  if (typeof window.__fbSync === 'function' && window.__fbStatus === 'connected') {
     window.__fbSync(items, shopLogo).then(ok => {
       if (ok) toast('تمت المزامنة للجميع ☁️✅');
     });
+  } else {
+    toast('محلي فقط: افتح لوحة التحكم (1236) واربط Firebase ليظهر للجميع');
   }
 }
 
+function getCloudStatusBadge() {
+  const st = window.__fbStatus || 'local';
+  if (st === 'connected') {
+    return '<span class="px-3 py-1 rounded-full text-xs font-black bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">☁️ متصل بالسحابة (يظهر للجميع)</span>';
+  }
+  if (st === 'connecting') {
+    return '<span class="px-3 py-1 rounded-full text-xs font-black bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">⏳ جاري الاتصال بالسحابة...</span>';
+  }
+  if (st === 'error') {
+    return '<span class="px-3 py-1 rounded-full text-xs font-black bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30">⚠️ خطأ في الاتصال بالسحابة</span>';
+  }
+  return '<span class="px-3 py-1 rounded-full text-xs font-black bg-slate-500/15 text-slate-700 dark:text-slate-300 border border-slate-500/30">📱 محلي فقط (غير متصل بالسحابة)</span>';
+}
+
+window.__onCloudStatusChange = () => {
+  if (viewMode === 'admin') openAdmin();
+};
+
+function openCloudConfigModal() {
+  let existing = '';
+  try { existing = localStorage.getItem('md_firebase_cfg_v1') || ''; } catch (e) {}
+  const box = $('#modalBox');
+  box.innerHTML = `
+    <div class="flex items-center justify-between mb-3">
+      <h3 class="text-xl font-black text-[var(--pr)]">☁️ ربط Firebase للمزامنة للجميع</h3>
+      <button onclick="closeModal()" class="w-9 h-9 rounded-full border border-[var(--bd)] font-bold">✕</button>
+    </div>
+    <p class="text-xs text-[var(--mut)] font-semibold leading-relaxed mb-2">
+      الصق كائن إعدادات مشروعك من Firebase (JSON) ثم احفظ وأعد تحميل الصفحة. تأكد من تفعيل Firestore Database و Anonymous Auth.
+    </p>
+    <textarea id="fbCfgInput" rows="7" class="input-f font-mono text-xs" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","storageBucket":"...","appId":"..."}'>${existing}</textarea>
+    <div class="flex gap-2 mt-3 flex-wrap">
+      <button onclick="saveCloudConfig()" class="flex-1 py-2.5 rounded-full bg-[var(--pr)] text-white font-black text-sm">حفظ وإعادة التحميل</button>
+      <button onclick="clearCloudConfig()" class="px-4 py-2.5 rounded-full border border-[var(--bd)] text-rose-600 font-bold text-sm">إزالة الربط</button>
+    </div>
+  `;
+  $('#modal').classList.add('on');
+}
+
+function saveCloudConfig() {
+  const raw = ($('#fbCfgInput')?.value || '').trim();
+  if (!raw) return toast('الصق إعدادات Firebase أولاً');
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed.apiKey || !parsed.projectId) return toast('الإعدادات ناقصة (apiKey / projectId)');
+    localStorage.setItem('md_firebase_cfg_v1', JSON.stringify(parsed));
+    toast('تم حفظ الإعدادات ✅');
+    setTimeout(() => location.reload(), 400);
+  } catch {
+    toast('صيغة JSON غير صحيحة');
+  }
+}
+
+function clearCloudConfig() {
+  try { localStorage.removeItem('md_firebase_cfg_v1'); } catch (e) {}
+  toast('تمت إزالة الربط السحابي');
+  setTimeout(() => location.reload(), 400);
+}
+
+const $ = s => document.querySelector(s);
 const finalPrice = p => (p.off ? Math.round((p.price * (100 - p.off)) / 100) : p.price);
 
 function compressImage(file, maxW = 600, quality = 0.78) {
@@ -578,17 +688,22 @@ function compressImage(file, maxW = 600, quality = 0.78) {
 }
 
 function renderLogos() {
+  const activeLogo = shopLogo || PRESET_LOGO || DEFAULT_SITE_LOGO;
   const sp = $('#splashLogoWrap');
   const hd = $('#headerLogoWrap');
+  const fav = $('#favicon');
+  const apple = $('#appleIcon');
+  if (fav) fav.href = activeLogo;
+  if (apple) apple.href = activeLogo;
   if (sp) {
-    sp.innerHTML = shopLogo
-      ? `<img src="${shopLogo}" alt="M.Dessert" class="w-full h-full object-contain rounded-full">`
-      : `<span class="text-6xl select-none">🧁</span>`;
+    sp.innerHTML = `<img src="${activeLogo}" alt="M.Dessert" class="w-full h-full object-cover rounded-full">`;
+    const spImg = sp.querySelector('img');
+    if (spImg) spImg.onerror = () => { spImg.onerror = null; spImg.src = DEFAULT_SITE_LOGO; };
   }
   if (hd) {
-    hd.innerHTML = shopLogo
-      ? `<img src="${shopLogo}" alt="M.Dessert" class="w-full h-full object-cover">`
-      : `<span>🧁</span>`;
+    hd.innerHTML = `<img src="${activeLogo}" alt="M.Dessert" class="w-full h-full object-cover">`;
+    const hdImg = hd.querySelector('img');
+    if (hdImg) hdImg.onerror = () => { hdImg.onerror = null; hdImg.src = DEFAULT_SITE_LOGO; };
   }
 }
 
@@ -653,10 +768,11 @@ function renderCard(p) {
          onmousemove="tiltCard3D(event, this)" onmouseleave="resetCard3D(this)">
       ${p.off ? `<span class="absolute top-2.5 right-2.5 z-10 bg-rose-600 text-white text-[11px] font-black px-2 py-0.5 rounded-full shadow">خصم ${p.off}%</span>` : ''}
       <div class="card-depth">
-        <div class="h-28 sm:h-32 rounded-2xl bg-[var(--bg)] border border-[var(--bd)] flex items-center justify-center text-5xl mb-3 overflow-hidden">
-          ${p.img ? `<img src="${p.img}" alt="${p.name}" class="w-full h-full object-cover">` : p.emo}
+        <div class="h-32 sm:h-36 rounded-2xl bg-[var(--bg)] border border-[var(--bd)] flex items-center justify-center text-5xl mb-3 overflow-hidden">
+          ${p.img ? `<img src="${p.img}" alt="${p.name}" class="w-full h-full object-cover" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:'${p.emo || '🧁'}'}))">` : p.emo}
         </div>
-        <h4 class="font-bold text-sm sm:text-base leading-snug mb-2 min-h-[2.5rem]">${p.name}</h4>
+        <h4 class="font-black text-sm sm:text-base leading-snug mb-1">${p.name}</h4>
+        ${p.desc ? `<p class="text-[11px] sm:text-xs text-[var(--mut)] font-semibold leading-relaxed mb-2.5 line-clamp-2">${p.desc}</p>` : '<div class="mb-2"></div>'}
       </div>
       <div class="card-depth">
         <div class="flex items-baseline gap-2 mb-2.5">
@@ -680,7 +796,6 @@ function renderHome(filterText = '') {
   const activeCat = CATEGORIES.find(c => c.id === curCat) || CATEGORIES[0];
 
   const reviewsBarHTML = `
-    <!-- شريط آراء العملاء المتحرك بالعرض في منتصف الصفحة -->
     <section class="my-10 py-4 rounded-3xl bg-[var(--bg)] border-y border-[var(--bd)] -mx-1 sm:mx-0">
       <div class="flex items-center justify-between mb-3 px-2 flex-wrap gap-2">
         <h3 class="text-lg sm:text-xl font-black text-[var(--pr)]">⭐ آراء عملائنا في M.Dessert</h3>
@@ -708,7 +823,6 @@ function renderHome(filterText = '') {
   const savoryList = splitMiddle ? list.filter(p => !dessertCats.includes(p.cat)) : [];
 
   const menuContentHTML = splitMiddle ? `
-    <!-- قسم الحلويات -->
     <div class="flex items-center justify-between mb-4">
       <h3 class="text-xl sm:text-2xl font-black text-[var(--pr)]">
         🍰 الحلويات (تشيز كيك • قشطوطة • وافل)
@@ -721,7 +835,6 @@ function renderHome(filterText = '') {
 
     ${reviewsBarHTML}
 
-    <!-- قسم الحادق -->
     <div class="flex items-center justify-between mb-4">
       <h3 class="text-xl sm:text-2xl font-black text-[var(--pr)]">
         🌯 الحادق (الصواريخ • التوست • الوجبات العربي)
@@ -732,7 +845,6 @@ function renderHome(filterText = '') {
       ${savoryList.map(renderCard).join('')}
     </div>
   ` : `
-    <!-- عنوان القسم -->
     <div class="flex items-center justify-between mb-4">
       <h3 class="text-xl sm:text-2xl font-black text-[var(--pr)]">
         ${filterText ? 'نتائج البحث' : activeCat.emo + ' ' + activeCat.name}
@@ -740,7 +852,6 @@ function renderHome(filterText = '') {
       </h3>
     </div>
 
-    <!-- شبكة المنتجات -->
     <div class="grid-3d grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
       ${list.map(renderCard).join('') || '<p class="col-span-full text-center py-10 text-[var(--mut)] font-bold">لا توجد أصناف مطابقة لبحثك.</p>'}
     </div>
@@ -749,7 +860,6 @@ function renderHome(filterText = '') {
   `;
 
   $('#main').innerHTML = `
-    <!-- البانر الرئيسي -->
     <section class="hero-banner rounded-3xl p-6 sm:p-9 text-white mb-5">
       <div class="max-w-2xl">
         <span class="inline-block bg-white/20 border border-white/35 rounded-full px-3 py-1 text-xs font-bold mb-3">📍 بورسعيد • طازة يومياً</span>
@@ -765,7 +875,6 @@ function renderHome(filterText = '') {
       </div>
     </section>
 
-    <!-- الأقسام -->
     <div class="flex gap-2 overflow-x-auto no-scrollbar py-2 mb-3">
       ${CATEGORIES.map(c => `
         <button class="chip ${curCat === c.id ? 'on' : ''}" onclick="curCat='${c.id}';renderHome($('#searchInput').value.trim())">
@@ -776,7 +885,6 @@ function renderHome(filterText = '') {
 
     ${menuContentHTML}
 
-    <!-- قسم العنوان والتواصل -->
     <section class="product-card p-5 sm:p-6 mt-8">
       <h3 class="text-lg sm:text-xl font-black text-[var(--pr)] mb-2">📍 عنوان المحل والتواصل</h3>
       <p class="text-sm sm:text-base leading-relaxed font-semibold">
@@ -798,7 +906,6 @@ function renderHome(filterText = '') {
   init3DScroll();
 }
 
-/* ====== تأثيرات الـ 3D Scrolling وإمالة الكروت بالماوس ====== */
 let scrollObserver;
 function init3DScroll() {
   if (scrollObserver) scrollObserver.disconnect();
@@ -830,7 +937,6 @@ function resetCard3D(el) {
   el.style.transform = '';
 }
 
-/* ====== السلة وإتمام الطلب ====== */
 function openCart() {
   const box = $('#modalBox');
   if (!cart.length) {
@@ -855,7 +961,7 @@ function openCart() {
       <div class="flex items-center justify-between gap-2 py-2.5 border-b border-[var(--bd)]">
         <div class="flex items-center gap-2.5 flex-1">
           <div class="w-10 h-10 rounded-xl bg-[var(--bg)] border border-[var(--bd)] flex items-center justify-center overflow-hidden shrink-0">
-            ${p.img ? `<img src="${p.img}" class="w-full h-full object-cover">` : p.emo}
+            ${p.img ? `<img src="${p.img}" class="w-full h-full object-cover" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:'${p.emo || '🧁'}'}))">` : p.emo}
           </div>
           <div>
             <div class="font-bold text-sm">${p.name}</div>
@@ -961,7 +1067,6 @@ ${lines}
   toast('تم فتح واتساب لإرسال الطلب ✅');
 }
 
-/* ====== لوحة التحكم المخفية (كود 1236) + إدارة الصور ====== */
 function openAdmin() {
   viewMode = 'admin';
   pendingNewImg = '';
@@ -969,28 +1074,32 @@ function openAdmin() {
 
   $('#main').innerHTML = `
     <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
-      <h2 class="text-2xl font-black text-[var(--pr)]">⚙️ لوحة تحكم M.Dessert</h2>
-      <button onclick="goHome()" class="px-4 py-2 rounded-full border border-[var(--bd)] bg-[var(--card)] font-bold text-sm hover:opacity-85">رجوع للمنيو</button>
+      <div class="flex items-center gap-2 flex-wrap">
+        <h2 class="text-2xl font-black text-[var(--pr)]">⚙️ لوحة تحكم M.Dessert</h2>
+        ${getCloudStatusBadge()}
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="openCloudConfigModal()" class="px-4 py-2 rounded-full bg-[var(--pr)] text-white font-bold text-sm hover:opacity-90">إعداد السحابة ☁️</button>
+        <button onclick="goHome()" class="px-4 py-2 rounded-full border border-[var(--bd)] bg-[var(--card)] font-bold text-sm hover:opacity-85">رجوع للمنيو</button>
+      </div>
     </div>
 
-    <!-- تغيير لوجو المحل -->
     <div class="rounded-3xl p-5 bg-[var(--card)] border border-[var(--bd)] shadow-md mb-5">
       <h3 class="text-lg font-black mb-3">🖼️ شعار (لوجو) المحل</h3>
       <div class="flex items-center gap-4 flex-wrap">
         <div class="w-16 h-16 rounded-full border-2 border-[var(--gold)] bg-[var(--bg)] flex items-center justify-center overflow-hidden shrink-0">
-          ${shopLogo ? `<img src="${shopLogo}" class="w-full h-full object-cover">` : '<span class="text-2xl">🧁</span>'}
+          <img src="${shopLogo || DEFAULT_SITE_LOGO}" class="w-full h-full object-cover">
         </div>
         <div class="flex flex-wrap gap-2">
           <label class="px-4 py-2 rounded-full bg-[var(--pr)] text-white font-bold text-sm cursor-pointer hover:opacity-90">
             رفع صورة اللوجو
             <input type="file" accept="image/*" class="hidden" onchange="uploadLogo(this)">
           </label>
-          ${shopLogo ? `<button onclick="removeLogo()" class="px-4 py-2 rounded-full border border-[var(--bd)] text-sm font-bold text-rose-600 hover:bg-rose-50">حذف اللوجو</button>` : ''}
+          ${shopLogo && shopLogo !== DEFAULT_SITE_LOGO ? `<button onclick="removeLogo()" class="px-4 py-2 rounded-full border border-[var(--bd)] text-sm font-bold text-rose-600 hover:bg-rose-50">استعادة اللوجو الافتراضي</button>` : ''}
         </div>
       </div>
     </div>
 
-    <!-- إضافة صنف جديد مع صورة -->
     <div class="rounded-3xl p-5 bg-[var(--card)] border border-[var(--bd)] shadow-md mb-5">
       <h3 class="text-lg font-black mb-3">➕ إضافة صنف جديد</h3>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1012,7 +1121,6 @@ function openAdmin() {
       <button onclick="addItem()" class="mt-4 px-6 py-2.5 rounded-full bg-[var(--pr)] text-white font-bold text-sm shadow">إضافة الصنف</button>
     </div>
 
-    <!-- تعديل الأسعار والعروض والصور -->
     <div class="rounded-3xl p-5 bg-[var(--card)] border border-[var(--bd)] shadow-md">
       <h3 class="text-lg font-black mb-3">📝 تعديل الأسعار، العروض والصور</h3>
       <div class="overflow-x-auto">
@@ -1053,7 +1161,9 @@ function openAdmin() {
               </tr>
             `).join('')}
           </tbody>
-      <p class="text-xs text-[var(--mut)] mt-3">* يتم ضغط الصور وحفظها تلقائياً ومزامنتها لجميع المستخدمين ☁️.</p>
+        </table>
+      </div>
+      <p class="text-xs text-[var(--mut)] mt-3">* يتم ضغط الصور وحفظها تلقائياً في المتصفح، وتُزامَن للجميع فقط عند ربط Firebase (أو وضع روابط صور مباشرة في الكود).</p>
     </div>
   `;
 }
@@ -1076,12 +1186,12 @@ async function uploadLogo(input) {
 }
 
 function removeLogo() {
-  shopLogo = '';
-  setLS('md_logo_v3', '');
+  shopLogo = DEFAULT_SITE_LOGO;
+  setLS('md_logo_v3', shopLogo);
   renderLogos();
   syncCloud();
   openAdmin();
-  toast('تم حذف اللوجو');
+  toast('تمت استعادة اللوجو الافتراضي');
 }
 
 async function previewNewImg(input) {
@@ -1089,7 +1199,7 @@ async function previewNewImg(input) {
   if (!file) return;
   try {
     pendingNewImg = await compressImage(file, 600, 0.78);
-    $('#newImgPreview').innerHTML = `<span class="inline-flex items-center gap-2 text-emerald-600 font-bold"><img src="${pendingNewImg}" class="w-9 h-9 rounded-lg object-cover border"> تم تجهيز الصورة ✅</span>`;
+    $('#newImgPreview').innerHTML = `<span class="inline-flex items-center gap-2 text-emerald-600 font-bold"><img src="${pendingNewImg}" class="w-9 h-9 rounded-lg object-cover border" onerror="this.remove()"> تم تجهيز الصورة ✅</span>`;
   } catch {
     toast('تعذر قراءة الصورة');
   }
