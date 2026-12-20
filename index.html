@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>M.Dessert | بنحلي الحلوو في كل لحظة</title>
-<link id="favicon" rel="icon" type="image/jpeg" href="images/logo.jpg">
-<link id="appleIcon" rel="apple-touch-icon" href="images/logo.jpg">
+<link id="favicon" rel="icon" type="image/jpeg" href="images/logo.jpeg">
+<link id="appleIcon" rel="apple-touch-icon" href="images/logo.jpeg">
 <script src="https://cdn.tailwindcss.com"></script>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
 <style>
@@ -465,29 +465,29 @@ const DEFAULT_SITE_LOGO = "data:image/svg+xml;utf8," + encodeURIComponent(`
 </svg>
 `);
 
-const PRESET_LOGO = 'images/logo.jpg';
+const PRESET_LOGO = 'images/logo.jpeg';
 // عند رفع الصور على GitHub بجانب ملف index.html بنفس الأسماء بالأسفل ستظهر فوراً لكل المستخدمين
 const PRESET_IMAGES = {
-  c1: 'images/cheesecake-lotus.jpg',
-  c2: 'images/cheesecake-strawberry.jpg',
-  c3: 'images/cheesecake-blueberry.jpg',
-  q1: 'images/qashtota-mix.jpg',
-  q2: 'images/qashtota-nutella.jpg',
-  q3: 'images/el-konbola.jpg',
-  w1: 'images/waffle-4seasons.jpg',
-  w2: 'images/waffle-kitkat.jpg',
-  w3: 'images/waffle-pistachio.jpg',
-  w4: 'images/waffle-cadbury-oreo.jpg',
-  w5: 'images/waffle-caramel-lotus.jpg',
-  r1: 'images/rocket-kofta.jpg',
-  r2: 'images/rocket-burger.jpg',
-  r3: 'images/rocket-crispy.jpg',
-  r4: 'images/rocket-double.jpg',
-  t1: 'images/toast-cheese.jpg',
-  t2: 'images/toast-chicken.jpg',
-  t3: 'images/toast-meat.jpg',
-  t4: 'images/toast-sausage.jpg',
-  a1: 'images/arabic-meal.jpg'
+  c1: 'images/cheesecake-lotus.jpeg',
+  c2: 'images/cheesecake-strawberry.jpeg',
+  c3: 'images/cheesecake-blueberry.jpeg',
+  q1: 'images/qashtota-mix.jpeg',
+  q2: 'images/qashtota-nutella.jpeg',
+  q3: 'images/el-konbola.jpeg',
+  w1: 'images/waffle-4seasons.jpeg',
+  w2: 'images/waffle-kitkat.jpeg',
+  w3: 'images/waffle-pistachio.jpeg',
+  w4: 'images/waffle-cadbury-oreo.jpeg',
+  w5: 'images/waffle-caramel-lotus.jpeg',
+  r1: 'images/rocket-kofta.jpeg',
+  r2: 'images/rocket-burger.jpeg',
+  r3: 'images/rocket-crispy.jpeg',
+  r4: 'images/rocket-double.jpeg',
+  t1: 'images/toast-cheese.jpeg',
+  t2: 'images/toast-chicken.jpeg',
+  t3: 'images/toast-meat.jpeg',
+  t4: 'images/toast-sausage.jpeg',
+  a1: 'images/arabic-meal.jpeg'
 };
 
 const CATEGORIES = [
@@ -565,7 +565,7 @@ const setLS = (k, v) => {
 };
 
 let items = getLS('md_items_v3', DEFAULT_ITEMS).map(p => (
-  !p.img && PRESET_IMAGES[p.id] ? { ...p, img: PRESET_IMAGES[p.id] } : p
+  PRESET_IMAGES[p.id] && (!p.img || p.img.startsWith('images/')) ? { ...p, img: PRESET_IMAGES[p.id] } : p
 ));
 let cart = getLS('md_cart_v3', []);
 let shopLogo = getLS('md_logo_v3', '') || PRESET_LOGO;
@@ -688,7 +688,7 @@ function compressImage(file, maxW = 600, quality = 0.78) {
 }
 
 function renderLogos() {
-  const activeLogo = shopLogo || PRESET_LOGO || DEFAULT_SITE_LOGO;
+  const activeLogo = (shopLogo && !shopLogo.startsWith('images/')) ? shopLogo : (PRESET_LOGO || DEFAULT_SITE_LOGO);
   const sp = $('#splashLogoWrap');
   const hd = $('#headerLogoWrap');
   const fav = $('#favicon');
