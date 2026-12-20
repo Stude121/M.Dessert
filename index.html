@@ -329,6 +329,80 @@
   <div id="modalBox" class="w-full max-w-lg max-h-[88vh] overflow-y-auto rounded-3xl p-5 bg-[var(--card)] border border-[var(--bd)] shadow-2xl"></div>
 </div>
 
+<!-- تحميل مكتبات التخزين السحابي -->
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+  import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+  import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+  window.__fbReady = false;
+  window.__fbSync = async () => false;
+
+  (async () => {
+    try {
+      const appId = typeof __app_id !== 'undefined' ? __app_id : 'm-dessert-app';
+      const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+      if (!firebaseConfig) return;
+
+      const app = initializeApp(firebaseConfig);
+      const auth = getAuth(app);
+      const db = getFirestore(app);
+
+      if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+        await signInWithCustomToken(auth, __initial_auth_token);
+      } else {
+        await signInAnonymously(auth);
+      }
+
+      const user = auth.currentUser;
+      if (!user) return;
+
+      const storeRef = doc(db, 'artifacts', appId, 'public', 'data', 'shop', 'state');
+
+      // دالة حفظ البيانات على السحابة لتظهر لجميع المستخدمين
+      window.__fbSync = async (newItems, newLogo) => {
+        try {
+          if (!auth.currentUser) return false;
+          await setDoc(storeRef, {
+            items: JSON.stringify(newItems),
+            logo: newLogo || '',
+            updatedAt: Date.now()
+          }, { merge: true });
+          return true;
+        } catch (err) {
+          console.error('Cloud save error:', err);
+          return false;
+        }
+      };
+
+      // الاستماع الفوري لأي تحديثات من لوحة التحكم
+      onSnapshot(storeRef, (snap) => {
+        if (snap.exists()) {
+          const data = snap.data();
+          let changed = false;
+          if (data.items) {
+            try {
+              const parsed = JSON.parse(data.items);
+              if (Array.isArray(parsed)) {
+                window.__applyCloudData(parsed, data.logo !== undefined ? data.logo : null);
+                changed = true;
+              }
+            } catch (e) { console.error(e); }
+          }
+          if (!changed && data.logo !== undefined) {
+            window.__applyCloudData(null, data.logo);
+          }
+        }
+        window.__fbReady = true;
+      }, (err) => {
+        console.error('Cloud listen error:', err);
+      });
+    } catch (e) {
+      console.error('Cloud init error:', e);
+    }
+  })();
+</script>
+
 <script>
 const WA_NUMBER = '201221517320';
 const CALL_NUMBER = '01221517320';
@@ -449,6 +523,33 @@ let shopLogo = getLS('md_logo_v3', '');
 let curCat = 'all';
 let viewMode = 'home';
 let pendingNewImg = '';
+
+// تطبيق التحديثات القادمة من السحابة فوراً لجميع الزوار
+window.__applyCloudData = (cloudItems, cloudLogo) => {
+  if (cloudItems !== null) {
+    items = cloudItems;
+    setLS('md_items_v3', items);
+  }
+  if (cloudLogo !== null) {
+    shopLogo = cloudLogo;
+    setLS('md_logo_v3', shopLogo);
+    renderLogos();
+  }
+  if (viewMode === 'home') {
+    const q = $('#searchInput') ? $('#searchInput').value.trim() : '';
+    renderHome(q);
+  } else if (viewMode === 'admin') {
+    openAdmin();
+  }
+};
+
+function syncCloud() {
+  if (typeof window.__fbSync === 'function') {
+    window.__fbSync(items, shopLogo).then(ok => {
+      if (ok) toast('تمت المزامنة للجميع ☁️✅');
+    });
+  }
+}
 
 const finalPrice = p => (p.off ? Math.round((p.price * (100 - p.off)) / 100) : p.price);
 
@@ -952,9 +1053,7 @@ function openAdmin() {
               </tr>
             `).join('')}
           </tbody>
-        </table>
-      </div>
-      <p class="text-xs text-[var(--mut)] mt-3">* يتم ضغط الصور وحفظها تلقائياً داخل متصفح الجهاز.</p>
+      <p class="text-xs text-[var(--mut)] mt-3">* يتم ضغط الصور وحفظها تلقائياً ومزامنتها لجميع المستخدمين ☁️.</p>
     </div>
   `;
 }
@@ -967,6 +1066,7 @@ async function uploadLogo(input) {
     if (setLS('md_logo_v3', dataUrl)) {
       shopLogo = dataUrl;
       renderLogos();
+      syncCloud();
       openAdmin();
       toast('تم تحديث لوجو المحل ✅');
     }
@@ -979,6 +1079,7 @@ function removeLogo() {
   shopLogo = '';
   setLS('md_logo_v3', '');
   renderLogos();
+  syncCloud();
   openAdmin();
   toast('تم حذف اللوجو');
 }
@@ -1004,6 +1105,7 @@ async function uploadItemImg(id, input) {
     const oldImg = p.img;
     p.img = dataUrl;
     if (setLS('md_items_v3', items)) {
+      syncCloud();
       openAdmin();
       toast('تم تحديث صورة الصنف ✅');
     } else {
@@ -1019,6 +1121,7 @@ function removeItemImg(id) {
   if (!p) return;
   p.img = '';
   setLS('md_items_v3', items);
+  syncCloud();
   openAdmin();
   toast('تم حذف الصورة');
 }
@@ -1040,6 +1143,7 @@ function addItem() {
   };
   items.push(newItem);
   if (setLS('md_items_v3', items)) {
+    syncCloud();
     openAdmin();
     toast('تمت إضافة الصنف ✅');
   } else {
@@ -1052,12 +1156,14 @@ function editItem(id, key, val) {
   if (!p) return;
   p[key] = Math.max(0, parseFloat(val) || 0);
   setLS('md_items_v3', items);
+  syncCloud();
   toast('تم الحفظ');
 }
 
 function delItem(id) {
   items = items.filter(x => x.id !== id);
   setLS('md_items_v3', items);
+  syncCloud();
   openAdmin();
   toast('تم الحذف');
 }
