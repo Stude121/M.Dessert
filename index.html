@@ -149,6 +149,19 @@
     background: #2a121b; color: #fff; padding: 10px 20px; border-radius: 999px;
     font-size: 14px; font-weight: 700; z-index: 300;
   }
+  .closed-screen {
+    min-height: 70vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 32px 20px;
+    border-radius: 28px;
+    background: var(--card);
+    border: 1px solid var(--bd);
+    box-shadow: var(--sh);
+  }
 </style>
 </head>
 <body>
@@ -171,6 +184,7 @@
       <input id="searchInput" type="text" placeholder="ابحث عن صنف..." oninput="handleSearch(this.value)" class="w-full bg-transparent outline-none py-1.5 text-sm">
     </div>
     <div class="flex items-center gap-2 shrink-0">
+      <button onclick="openAdminGate()" title="لوحة التحكم" class="w-11 h-11 rounded-full bg-[var(--bg)] border border-[var(--bd)] flex items-center justify-center text-lg">⚙️</button>
       <button onclick="openCart()" class="relative w-11 h-11 rounded-full bg-[var(--bg)] border border-[var(--bd)] flex items-center justify-center text-lg">
         🛒 <span id="cartCount" class="absolute -top-1 -left-1 bg-[var(--ac)] text-white text-xs font-bold rounded-full min-w-[20px] h-5 px-1 flex items-center justify-center">0</span>
       </button>
@@ -260,67 +274,470 @@ const DEFAULT_ITEMS = [
 
 const $ = s => document.querySelector(s);
 const finalPrice = p => (p.off ? Math.round((p.price * (100 - p.off)) / 100) : p.price);
+const STORAGE_KEY = 'mdessert_items_v1';
+const OFFERS_KEY = 'mdessert_offers_v1';
+const SETTINGS_KEY = 'mdessert_settings_v1';
+
+const DEFAULT_SETTINGS = {
+  isClosed: false,
+  closedTitle: 'الموقع مغلق مؤقتاً 🔒',
+  closedMsg: 'بنجهز طلباتكم بحب، هنرجع نفتح قريب جداً ✨',
+  waNumber: WA_NUMBER,
+  callNumber: CALL_NUMBER,
+  cityLabel: 'بورسعيد',
+  adminCode: ADMIN_CODE,
+  logoUrl: PRESET_LOGO
+};
+
+let items = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') || DEFAULT_ITEMS.slice();
+let offersBanner = localStorage.getItem(OFFERS_KEY) || 'خصم حتى 10% على التشيز كيك والوافل والصواريخ اليوم 🔥';
+let settings = Object.assign({}, DEFAULT_SETTINGS, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'));
 let cart = [];
 let curCat = 'all';
 
-function toast(msg) {
-  const el = document.createElement('div');
-  el.className = 'toast';
-  el.textContent = msg;
-  document.body.appendChild(el);
-  setTimeout(() => el.remove(), 1800);
+function saveItems() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(items)); } catch (e) { toast('تعذر الحفظ (حجم الصور كبير)'); }
 }
-function enterSite() {
-  const sp = $('#splash');
-  sp.classList.add('hide');
-  setTimeout(() => sp.remove(), 450);
+
+function saveOffers() {
+  try { localStorage.setItem(OFFERS_KEY, offersBanner); } catch (e) {}
 }
-function toggleTheme() {
-  const r = document.documentElement;
-  r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark';
+
+function saveSettings() {
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {}
 }
+
 function renderLogos() {
-  $('#splashLogoWrap').innerHTML = `<img src="${PRESET_LOGO}" alt="M.Dessert" class="w-full h-full object-cover rounded-full">`;
-  $('#headerLogoWrap').innerHTML = `<img src="${PRESET_LOGO}" alt="M.Dessert" class="w-full h-full object-cover">`;
+  const src = settings.logoUrl || PRESET_LOGO;
+  const makeImg = (cls) => {
+    const img = document.createElement('img');
+    img.src = src;
+    img.alt = 'M.Dessert';
+    img.className = cls;
+    img.onerror = () => { img.style.display = 'none'; };
+    return img;
+  };
+  const sp = document.getElementById('splashLogoWrap');
+  const hd = document.getElementById('headerLogoWrap');
+  if (sp) { sp.innerHTML = ''; sp.appendChild(makeImg('w-full h-full object-cover rounded-full')); }
+  if (hd) { hd.innerHTML = ''; hd.appendChild(makeImg('w-full h-full object-cover rounded-full')); }
+  const fav = document.getElementById('favicon');
+  const appIcon = document.getElementById('appleIcon');
+  if (fav) fav.href = src;
+  if (appIcon) appIcon.href = src;
 }
-function addToCart(id) {
-  const ex = cart.find(c => c.id === id);
-  if (ex) ex.q++; else cart.push({ id, q: 1 });
-  $('#cartCount').textContent = cart.reduce((s, x) => s + x.q, 0);
-  toast('تمت الإضافة إلى السلة 🛒');
+
+function handleImageUpload(input, targetId, index = null) {
+  const file = input?.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const result = String(reader.result || '');
+    if (index !== null && items[index]) {
+      items[index].img = result;
+      saveItems();
+      renderAdminPanel();
+      goHome();
+    } else {
+      const target = document.getElementById(targetId);
+      if (target) target.value = result;
+    }
+    toast('تم تحميل الصورة ✅');
+  };
+  reader.readAsDataURL(file);
 }
-function goHome() { curCat = 'all'; $('#searchInput').value = ''; renderHome(''); }
-function handleSearch(v) { renderHome(v.trim()); }
+
+function addNewItem() {
+  const name = document.getElementById('newItemName')?.value.trim();
+  const cat = document.getElementById('newItemCat')?.value || 'cheesecake';
+  const price = Number(document.getElementById('newItemPrice')?.value) || 0;
+  const off = Math.max(0, Math.min(90, Number(document.getElementById('newItemOff')?.value) || 0));
+  const desc = document.getElementById('newItemDesc')?.value.trim() || '';
+  const emo = document.getElementById('newItemEmo')?.value.trim() || '✨';
+  const img = document.getElementById('newItemImg')?.value.trim() || settings.logoUrl || PRESET_LOGO;
+  if (!name || price <= 0) {
+    toast('اكتب اسم الصنف وسعر صحيح');
+    return;
+  }
+  items.unshift({
+    id: 'custom_' + Date.now(),
+    cat,
+    name,
+    desc,
+    price,
+    off,
+    emo,
+    img,
+    available: true
+  });
+  saveItems();
+  renderAdminPanel();
+  goHome();
+  toast('تم إضافة الصنف والعرض ✅');
+}
+
+function openAdminGate() {
+  const box = $('#modalBox');
+  box.innerHTML = `
+    <div class="flex justify-between items-center mb-3">
+      <h3 class="text-xl font-black text-[var(--pr)]">🔐 لوحة التحكم</h3>
+      <button onclick="closeModal()">✕</button>
+    </div>
+    <p class="text-sm text-[var(--mut)] mb-3">اكتب الكود السري للدخول:</p>
+    <input id="adminCodeInput" type="password" inputmode="numeric" placeholder="${settings.adminCode}" class="input-f mb-3" onkeydown="if(event.key==='Enter')verifyAdminCode()">
+    <p id="adminErr" class="text-xs text-rose-600 font-bold mb-2 hidden">الكود غير صحيح</p>
+    <button onclick="verifyAdminCode()" class="w-full py-2.5 rounded-full bg-[var(--pr)] text-white font-black">دخول</button>
+  `;
+  $('#modal').classList.add('on');
+  setTimeout(() => $('#adminCodeInput')?.focus(), 50);
+}
+
+function verifyAdminCode() {
+  if ($('#adminCodeInput').value.trim() === String(settings.adminCode || ADMIN_CODE)) {
+    renderAdminPanel();
+  } else {
+    $('#adminErr')?.classList.remove('hidden');
+  }
+}
+
+function renderAdminPanel() {
+  const box = $('#modalBox');
+  box.innerHTML = `
+    <div class="flex justify-between items-center mb-3">
+      <h3 class="text-xl font-black text-[var(--pr)]">⚙️ لوحة التحكم الكاملة</h3>
+      <button onclick="closeModal()">✕</button>
+    </div>
+
+    <!-- قفل / فتح الموقع -->
+    <div class="p-3.5 rounded-2xl border border-[var(--bd)] bg-[var(--bg)] mb-4 space-y-2.5">
+      <div class="flex items-center justify-between">
+        <div>
+          <p class="text-sm font-black text-[var(--pr)]">🔒 حالة الموقع</p>
+          <p class="text-xs text-[var(--mut)]">${settings.isClosed ? 'الموقع مقفول حالياً للزوار' : 'الموقع مفتوح ويستقبل الطلبات'}</p>
+        </div>
+        <button onclick="settings.isClosed=!settings.isClosed;saveSettings();renderAdminPanel();goHome();toast(settings.isClosed?'تم قفل الموقع 🔒':'تم فتح الموقع ✅')" class="px-4 py-2 rounded-full text-xs font-black text-white ${settings.isClosed?'bg-emerald-600':'bg-rose-600'}">
+          ${settings.isClosed ? 'فتح الموقع' : 'قفل الموقع'}
+        </button>
+      </div>
+      <input type="text" value="${settings.closedTitle.replace(/"/g, '&quot;')}" onchange="settings.closedTitle=this.value;saveSettings()" class="input-f text-xs" placeholder="عنوان شاشة الإغلاق">
+      <input type="text" value="${settings.closedMsg.replace(/"/g, '&quot;')}" onchange="settings.closedMsg=this.value;saveSettings()" class="input-f text-xs" placeholder="رسالة الإغلاق للزوار">
+    </div>
+
+    <!-- إعدادات المتجر -->
+    <div class="p-3.5 rounded-2xl border border-[var(--bd)] bg-[var(--bg)] mb-4 space-y-2">
+      <p class="text-xs font-black text-[var(--pr)]">🏪 إعدادات المتجر واللوجو</p>
+      <div class="grid grid-cols-2 gap-2">
+        <input type="text" value="${settings.waNumber}" onchange="settings.waNumber=this.value.trim();saveSettings()" class="input-f text-xs" placeholder="رقم واتساب">
+        <input type="text" value="${settings.cityLabel}" onchange="settings.cityLabel=this.value.trim();saveSettings()" class="input-f text-xs" placeholder="المدينة">
+        <input type="text" value="${settings.adminCode}" onchange="settings.adminCode=this.value.trim()||ADMIN_CODE;saveSettings()" class="input-f text-xs" placeholder="كود لوحة التحكم">
+        <input id="logoUrlInput" type="text" value="${settings.logoUrl}" onchange="settings.logoUrl=this.value.trim();saveSettings();renderLogos()" class="input-f text-xs" placeholder="رابط اللوجو">
+      </div>
+      <div class="flex gap-2 items-center">
+        <label class="px-3 py-1.5 rounded-xl border border-[var(--bd)] bg-[var(--card)] text-xs font-bold cursor-pointer">
+          تغيير صورة اللوجو
+          <input type="file" accept="image/*" class="hidden" onchange="handleImageUpload(this,'logoUrlInput');setTimeout(()=>{settings.logoUrl=document.getElementById('logoUrlInput').value;saveSettings();renderLogos();},120)">
+        </label>
+        <input id="offersInput" type="text" value="${offersBanner.replace(/"/g, '&quot;')}" class="input-f text-xs flex-1" placeholder="شريط العروض">
+        <button onclick="offersBanner=document.getElementById('offersInput').value.trim();saveOffers();goHome();toast('تم حفظ العرض ✅')" class="px-3 py-2 rounded-xl bg-[var(--ac)] text-white text-xs font-black shrink-0">حفظ</button>
+      </div>
+    </div>
+
+    <!-- إضافة صنف -->
+    <div class="p-3.5 rounded-2xl border border-[var(--bd)] bg-[var(--bg)] mb-4 space-y-2">
+      <p class="text-xs font-black text-[var(--pr)]">➕ إضافة صنف / عرض جديد</p>
+      <div class="grid grid-cols-2 gap-2">
+        <input id="newItemName" type="text" class="input-f text-xs" placeholder="اسم الصنف">
+        <select id="newItemCat" class="input-f text-xs">
+          ${CATEGORIES.filter(c => c.id !== 'all').map(c => `<option value="${c.id}">${c.name}</option>`).join('')}
+        </select>
+        <input id="newItemPrice" type="number" class="input-f text-xs" placeholder="السعر (ج)">
+        <input id="newItemOff" type="number" class="input-f text-xs" placeholder="خصم % (اختياري)">
+      </div>
+      <div class="flex gap-2">
+        <input id="newItemEmo" type="text" class="input-f text-xs w-20" placeholder="إيموجي" value="✨">
+        <input id="newItemDesc" type="text" class="input-f text-xs flex-1" placeholder="وصف المنتج بالتفصيل">
+      </div>
+      <div class="flex gap-2 items-center">
+        <input id="newItemImg" type="text" class="input-f text-xs" placeholder="رابط الصورة (images/... أو https://...)">
+        <label class="px-3 py-2 rounded-xl border border-[var(--bd)] bg-[var(--card)] text-xs font-bold cursor-pointer shrink-0">
+          رفع صورة
+          <input type="file" accept="image/*" class="hidden" onchange="handleImageUpload(this,'newItemImg')">
+        </label>
+      </div>
+      <button onclick="addNewItem()" class="w-full py-2 rounded-xl bg-[var(--pr)] text-white font-black text-xs">إضافة الصنف</button>
+    </div>
+
+    <!-- تعديل المنتجات -->
+    <div class="space-y-2.5 mb-4 max-h-[42vh] overflow-y-auto">
+      ${items.map((p, i) => `
+        <div class="p-3 rounded-2xl border border-[var(--bd)] bg-[var(--bg)] space-y-2">
+          <div class="flex gap-2 items-center">
+            <input type="text" value="${p.emo||'✨'}" onchange="items[${i}].emo=this.value;saveItems()" class="input-f text-xs w-14 text-center" title="الإيموجي">
+            <input type="text" value="${p.name.replace(/"/g, '&quot;')}" onchange="items[${i}].name=this.value;saveItems()" class="input-f text-xs font-bold flex-1" placeholder="اسم الصنف">
+            <input type="number" value="${p.price}" onchange="items[${i}].price=+this.value||0;saveItems()" class="input-f text-xs w-20" placeholder="السعر">
+            <input type="number" value="${p.off||0}" onchange="items[${i}].off=+this.value||0;saveItems()" class="input-f text-xs w-16" placeholder="خصم%">
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <select onchange="items[${i}].cat=this.value;saveItems()" class="input-f text-xs">
+              ${CATEGORIES.filter(c => c.id !== 'all').map(c => `<option value="${c.id}" ${p.cat===c.id?'selected':''}>${c.name}</option>`).join('')}
+            </select>
+            <button onclick="items[${i}].available=(items[${i}].available===false?true:false);saveItems();renderAdminPanel();goHome()" class="rounded-xl text-xs font-bold border border-[var(--bd)] ${p.available===false?'bg-amber-500/20 text-amber-700':'bg-emerald-500/15 text-emerald-700'}">
+              ${p.available===false ? 'غير متوفر (اضغط لإتاحته)' : 'متوفر ✅'}
+            </button>
+          </div>
+          <textarea rows="2" onchange="items[${i}].desc=this.value;saveItems()" class="input-f text-xs" placeholder="وصف المنتج">${p.desc||''}</textarea>
+          <div class="flex gap-2 items-center">
+            <input type="text" value="${(p.img||'').replace(/"/g, '&quot;')}" onchange="items[${i}].img=this.value;saveItems()" class="input-f text-xs flex-1" placeholder="رابط الصورة">
+            <label class="px-2.5 py-2 rounded-xl border border-[var(--bd)] bg-[var(--card)] text-xs font-bold cursor-pointer shrink-0">
+              صورة
+              <input type="file" accept="image/*" class="hidden" onchange="handleImageUpload(this,null,${i})">
+            </label>
+            <button onclick="items.splice(${i},1);saveItems();renderAdminPanel();goHome()" class="px-3 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold shrink-0">حذف</button>
+          </div>
+        </div>
+      `).join('')}
+    </div>
+
+    <div class="flex gap-2">
+      <button onclick="saveItems();saveOffers();saveSettings();goHome();closeModal();toast('تم حفظ كل التعديلات ✅')" class="flex-1 py-2.5 rounded-full bg-[var(--pr)] text-white font-black text-sm">حفظ وتحديث</button>
+      <button onclick="localStorage.removeItem(STORAGE_KEY);localStorage.removeItem(OFFERS_KEY);localStorage.removeItem(SETTINGS_KEY);items=DEFAULT_ITEMS.slice();offersBanner='';settings=Object.assign({},DEFAULT_SETTINGS);renderLogos();goHome();renderAdminPanel();toast('تمت الاستعادة')" class="px-4 py-2.5 rounded-full border border-[var(--bd)] text-xs font-bold">إعادة ضبط</button>
+    </div>
+  `;
+}
 
 function renderCard(p) {
-  const now = finalPrice(p);
+  const unavailable = p.available === false;
+  const priceNow = finalPrice(p);
   return `
-    <div class="product-card p-3 sm:p-4 flex flex-col justify-between relative">
-      ${p.off ? `<span class="absolute top-2.5 right-2.5 z-10 bg-rose-600 text-white text-[11px] font-black px-2 py-0.5 rounded-full">خصم ${p.off}%</span>` : ''}
-      <div>
-        <div class="h-32 sm:h-36 rounded-2xl bg-[var(--bg)] border border-[var(--bd)] flex items-center justify-center text-5xl mb-3 overflow-hidden">
-          <img src="${p.img}" alt="${p.name}" class="w-full h-full object-cover" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:'${p.emo}'}))">
+    <article class="product-card overflow-hidden flex flex-col ${unavailable ? 'opacity-70' : ''}">
+      <div class="relative aspect-[4/3] bg-[var(--bg)] overflow-hidden">
+        ${p.img ? `<img src="${p.img}" alt="${p.name}" class="w-full h-full object-cover" onerror="this.style.display='none'">` : ''}
+        <div class="absolute top-2 right-2 flex gap-1">
+          ${p.off ? `<span class="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[11px] font-black">-${p.off}%</span>` : ''}
+          ${unavailable ? `<span class="px-2 py-0.5 rounded-full bg-zinc-800 text-white text-[11px] font-black">نفد</span>` : ''}
         </div>
-        <h4 class="font-black text-sm sm:text-base mb-1">${p.name}</h4>
-        <p class="text-xs text-[var(--mut)] font-semibold mb-2.5">${p.desc}</p>
       </div>
-      <div>
-        <div class="flex items-baseline gap-2 mb-2.5">
-          <span class="font-black text-base sm:text-lg text-[var(--pr)]">${now} ج</span>
-          ${p.off ? `<span class="text-xs text-[var(--mut)] line-through">${p.price} ج</span>` : ''}
+      <div class="p-3.5 flex-1 flex flex-col justify-between gap-2">
+        <div>
+          <h3 class="font-black text-sm sm:text-base">${p.emo || '✨'} ${p.name}</h3>
+          <p class="text-xs text-[var(--mut)] mt-1 line-clamp-2">${p.desc || ''}</p>
         </div>
-        <button onclick="addToCart('${p.id}')" class="w-full py-2 rounded-full bg-[var(--ac)] text-white font-bold text-xs sm:text-sm">أضف للسلة +</button>
+        <div class="flex items-center justify-between pt-2 border-t border-[var(--bd)]">
+          <div>
+            <span class="font-black text-[var(--pr)]">${priceNow} ج</span>
+            ${p.off ? `<span class="text-[11px] line-through text-[var(--mut)] mr-1">${p.price}</span>` : ''}
+          </div>
+          <button ${unavailable ? 'disabled' : `onclick="addToCart('${p.id}')"`} class="px-3 py-1.5 rounded-full text-xs font-black ${unavailable ? 'bg-zinc-300 text-zinc-600 cursor-not-allowed' : 'bg-[var(--pr)] text-white'}">
+            ${unavailable ? 'غير متاح' : '+ أضف'}
+          </button>
+        </div>
       </div>
+    </article>
+  `;
+}
+
+function addToCart(id) {
+  const existing = cart.find(c => c.id === id);
+  if (existing) existing.q += 1;
+  else cart.push({ id, q: 1 });
+  const countEl = document.getElementById('cartCount');
+  if (countEl) countEl.textContent = cart.reduce((s, c) => s + c.q, 0);
+  toast('تمت الإضافة للسلة 🛒');
+}
+
+function handleSearch(q) {
+  if (String(q).trim() === ADMIN_CODE) {
+    document.getElementById('searchInput').value = '';
+    openAdminGate();
+    return;
+  }
+  renderHome(String(q).trim());
+}
+
+function goHome() {
+  renderHome(document.getElementById('searchInput')?.value.trim() || '');
+}
+
+function renderHome(q = '') {
+  if (settings.isClosed) {
+    $('#main').innerHTML = `
+      <section class="closed-screen mt-4">
+        <div class="text-5xl mb-3">🔒</div>
+        <h2 class="text-2xl sm:text-3xl font-black text-[var(--pr)] mb-2">${settings.closedTitle}</h2>
+        <p class="text-sm sm:text-base text-[var(--mut)] max-w-md mb-6">${settings.closedMsg}</p>
+        <button onclick="openAdminGate()" class="px-5 py-2.5 rounded-full border border-[var(--bd)] text-xs font-bold text-[var(--mut)]">دخول الإدارة</button>
+      </section>
+    `;
+    return;
+  }
+  const list = items.filter(p => (curCat === 'all' || p.cat === curCat) && (!q || p.name.includes(q) || (p.desc && p.desc.includes(q))));
+  $('#main').innerHTML = `
+    <section class="hero-banner rounded-3xl p-6 sm:p-9 text-white mb-5">
+      <h2 class="text-2xl sm:text-4xl font-black mb-2">أهلاً بك في M.Dessert 🧁</h2>
+      <p class="text-sm sm:text-base text-pink-50 font-semibold">بنحلي الحلوو في كل لحظة — ${settings.cityLabel}</p>
+      ${offersBanner ? `<div class="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/15 border border-white/30 text-xs sm:text-sm font-extrabold">🏷️ ${offersBanner}</div>` : ''}
+    </section>
+    <div class="flex gap-2 overflow-x-auto no-scrollbar py-2 mb-4">
+      ${CATEGORIES.map(c => `<button class="chip ${curCat === c.id ? 'on' : ''}" onclick="curCat='${c.id}';renderHome($('#searchInput').value.trim())">${c.emo} ${c.name}</button>`).join('')}
+    </div>
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+      ${list.map(renderCard).join('')}
+    </div>
+  `;
+}
+
+function enterSite() {
+  document.getElementById('splash')?.classList.add('hide');
+}
+
+function toggleTheme() {
+  const root = document.documentElement;
+  if (root.getAttribute('data-theme') === 'dark') root.removeAttribute('data-theme');
+  else root.setAttribute('data-theme', 'dark');
+}
+
+function toast(msg) {
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2200);
+}
+
+function saveOffers() {
+  localStorage.setItem(OFFERS_KEY, offersBanner);
+}
+
+function handleNewItemImage(input) {
+  const file = input?.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const target = document.getElementById('newItemImg');
+    if (target) target.value = String(reader.result || '');
+    toast('تم تحميل الصورة ✅');
+  };
+  reader.readAsDataURL(file);
+}
+
+function addNewItem() {
+  const name = document.getElementById('newItemName')?.value.trim();
+  const cat = document.getElementById('newItemCat')?.value || 'cheesecake';
+  const price = Number(document.getElementById('newItemPrice')?.value) || 0;
+  const off = Math.max(0, Math.min(90, Number(document.getElementById('newItemOff')?.value) || 0));
+  const desc = document.getElementById('newItemDesc')?.value.trim() || '';
+  const img = document.getElementById('newItemImg')?.value.trim() || PRESET_LOGO;
+  if (!name || price <= 0) {
+    toast('اكتب اسم الصنف وسعر صحيح');
+    return;
+  }
+  items.unshift({
+    id: 'custom_' + Date.now(),
+    cat,
+    name,
+    desc,
+    price,
+    off,
+    emo: '✨',
+    img
+  });
+  saveItems();
+  renderAdminPanel();
+  goHome();
+  toast('تم إضافة الصنف والعرض ✅');
+}
+
+function openAdminGate() {
+  const box = $('#modalBox');
+  box.innerHTML = `
+    <div class="flex justify-between items-center mb-3">
+      <h3 class="text-xl font-black text-[var(--pr)]">🔐 لوحة التحكم</h3>
+      <button onclick="closeModal()">✕</button>
+    </div>
+    <p class="text-sm text-[var(--mut)] mb-3">اكتب الكود السري للدخول:</p>
+    <input id="adminCodeInput" type="password" inputmode="numeric" placeholder="1236" class="input-f mb-3" onkeydown="if(event.key==='Enter')verifyAdminCode()">
+    <p id="adminErr" class="text-xs text-rose-600 font-bold mb-2 hidden">الكود غير صحيح</p>
+    <button onclick="verifyAdminCode()" class="w-full py-2.5 rounded-full bg-[var(--pr)] text-white font-black">دخول</button>
+  `;
+  $('#modal').classList.add('on');
+  setTimeout(() => $('#adminCodeInput')?.focus(), 50);
+}
+
+function verifyAdminCode() {
+  if ($('#adminCodeInput').value.trim() === ADMIN_CODE) {
+    renderAdminPanel();
+  } else {
+    $('#adminErr')?.classList.remove('hidden');
+  }
+}
+
+function renderAdminPanel() {
+  const box = $('#modalBox');
+  box.innerHTML = `
+    <div class="flex justify-between items-center mb-3">
+      <h3 class="text-xl font-black text-[var(--pr)]">⚙️ إدارة الأصناف والعروض</h3>
+      <button onclick="closeModal()">✕</button>
+    </div>
+
+    <div class="p-3 rounded-2xl border border-[var(--bd)] bg-[var(--bg)] mb-4 space-y-2">
+      <p class="text-xs font-black text-[var(--pr)]">🔥 نص شريط العروض</p>
+      <div class="flex gap-2">
+        <input id="offersInput" type="text" value="${offersBanner.replace(/"/g, '&quot;')}" class="input-f text-xs" placeholder="اكتب عرض اليوم...">
+        <button onclick="offersBanner=document.getElementById('offersInput').value.trim();saveOffers();goHome();toast('تم حفظ العرض ✅')" class="px-3 py-2 rounded-xl bg-[var(--ac)] text-white text-xs font-black shrink-0">حفظ</button>
+      </div>
+    </div>
+
+    <div class="p-3 rounded-2xl border border-[var(--bd)] bg-[var(--bg)] mb-4 space-y-2">
+      <p class="text-xs font-black text-[var(--pr)]">➕ إضافة صنف / عرض جديد</p>
+      <div class="grid grid-cols-2 gap-2">
+        <input id="newItemName" type="text" class="input-f text-xs" placeholder="اسم الصنف">
+        <select id="newItemCat" class="input-f text-xs">
+          ${CATEGORIES.filter(c => c.id !== 'all').map(c => `<option value="${c.id}">${c.name}</option>`).join('')}
+        </select>
+        <input id="newItemPrice" type="number" class="input-f text-xs" placeholder="السعر (ج)">
+        <input id="newItemOff" type="number" class="input-f text-xs" placeholder="خصم % (اختياري)">
+      </div>
+      <input id="newItemDesc" type="text" class="input-f text-xs" placeholder="الوصف">
+      <div class="flex gap-2 items-center">
+        <input id="newItemImg" type="text" class="input-f text-xs" placeholder="رابط الصورة (images/... أو https://...)">
+        <label class="px-3 py-2 rounded-xl border border-[var(--bd)] bg-[var(--card)] text-xs font-bold cursor-pointer shrink-0">
+          رفع صورة
+          <input type="file" accept="image/*" class="hidden" onchange="handleNewItemImage(this)">
+        </label>
+      </div>
+      <button onclick="addNewItem()" class="w-full py-2 rounded-xl bg-[var(--pr)] text-white font-black text-xs">إضافة الصنف</button>
+    </div>
+
+    <div class="space-y-2.5 mb-4 max-h-[40vh] overflow-y-auto">
+      ${items.map((p, i) => `
+        <div class="p-3 rounded-2xl border border-[var(--bd)] bg-[var(--bg)] space-y-2">
+          <div class="flex gap-2">
+            <input type="text" value="${p.name}" onchange="items[${i}].name=this.value;saveItems()" class="input-f text-xs font-bold" placeholder="اسم الصنف">
+            <input type="number" value="${p.price}" onchange="items[${i}].price=+this.value||0;saveItems()" class="input-f text-xs w-24" placeholder="السعر">
+            <input type="number" value="${p.off||0}" onchange="items[${i}].off=+this.value||0;saveItems()" class="input-f text-xs w-20" placeholder="خصم%">
+          </div>
+          <input type="text" value="${p.img||''}" onchange="items[${i}].img=this.value;saveItems()" class="input-f text-xs" placeholder="رابط الصورة">
+          <div class="flex gap-2">
+            <input type="text" value="${p.desc||''}" onchange="items[${i}].desc=this.value;saveItems()" class="input-f text-xs" placeholder="الوصف">
+            <button onclick="items.splice(${i},1);saveItems();renderAdminPanel();goHome()" class="px-3 rounded-xl bg-rose-600 text-white text-xs font-bold shrink-0">حذف</button>
+          </div>
+        </div>
+      `).join('')}
+    </div>
+    <div class="flex gap-2">
+      <button onclick="saveItems();saveOffers();goHome();closeModal();toast('تم حفظ التعديلات ✅')" class="flex-1 py-2.5 rounded-full bg-[var(--pr)] text-white font-black text-sm">حفظ وتحديث</button>
+      <button onclick="localStorage.removeItem(STORAGE_KEY);localStorage.removeItem(OFFERS_KEY);items=DEFAULT_ITEMS.slice();offersBanner='';goHome();renderAdminPanel();toast('تمت الاستعادة')" class="px-4 py-2.5 rounded-full border border-[var(--bd)] text-xs font-bold">إعادة ضبط</button>
     </div>
   `;
 }
 
 function renderHome(q = '') {
-  const list = DEFAULT_ITEMS.filter(p => (curCat === 'all' || p.cat === curCat) && (!q || p.name.includes(q)));
+  const list = items.filter(p => (curCat === 'all' || p.cat === curCat) && (!q || p.name.includes(q)));
   $('#main').innerHTML = `
     <section class="hero-banner rounded-3xl p-6 sm:p-9 text-white mb-5">
       <h2 class="text-2xl sm:text-4xl font-black mb-2">أهلاً بك في M.Dessert 🧁</h2>
       <p class="text-sm sm:text-base text-pink-50 font-semibold">بنحلي الحلوو في كل لحظة — بورسعيد</p>
+      ${offersBanner ? `<div class="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/15 border border-white/30 text-xs sm:text-sm font-extrabold">🏷️ ${offersBanner}</div>` : ''}
     </section>
     <div class="flex gap-2 overflow-x-auto no-scrollbar py-2 mb-4">
       ${CATEGORIES.map(c => `<button class="chip ${curCat === c.id ? 'on' : ''}" onclick="curCat='${c.id}';renderHome($('#searchInput').value.trim())">${c.emo} ${c.name}</button>`).join('')}
@@ -339,13 +756,13 @@ function openCart() {
     return;
   }
   const total = cart.reduce((s, c) => {
-    const p = DEFAULT_ITEMS.find(x => x.id === c.id);
+    const p = items.find(x => x.id === c.id);
     return s + (p ? finalPrice(p) * c.q : 0);
   }, 0);
   box.innerHTML = `
     <div class="flex justify-between mb-3"><h3 class="text-xl font-black text-[var(--pr)]">🛒 السلة</h3><button onclick="closeModal()">✕</button></div>
     ${cart.map(c => {
-      const p = DEFAULT_ITEMS.find(x => x.id === c.id);
+      const p = items.find(x => x.id === c.id);
       return `<div class="flex justify-between py-2 border-b border-[var(--bd)] text-sm"><span>${p.name} × ${c.q}</span><strong>${finalPrice(p)*c.q} ج</strong></div>`;
     }).join('')}
     <div class="flex justify-between my-3 font-black text-[var(--pr)]"><span>الإجمالي</span><span>${total} ج</span></div>
